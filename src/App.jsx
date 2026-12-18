@@ -1,6 +1,6 @@
 import React,{useEffect,useMemo,useState}from'react';
 import{createClient}from'@supabase/supabase-js';
-const url=import.meta.env.VITE_SUPABASE_URL,key=import.meta.env.VITE_SUPABASE_ANON_KEY,db=url&&key?createClient(url,key):null;
+const url=import.meta.env.VITE_SUPABASE_URL,key=import.meta.env.VITE_SUPABASE_ANON_KEY,db=url&&key?createClient(url,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}):null;
 const groups={A:['Brighton FC','Galaxy FC','Islam FC','Alpha United','Police FC'],B:['Cool Snipers','Vilcon SC','SC Villa','Young Boys FC','Khoi United']};
 const fixtureNames={A:[['Galaxy FC','Police FC'],['Islam FC','Alpha United'],['Brighton FC','Police FC'],['Galaxy FC','Islam FC'],['Brighton FC','Alpha United'],['Police FC','Islam FC'],['Brighton FC','Islam FC'],['Alpha United','Galaxy FC'],['Brighton FC','Galaxy FC'],['Alpha United','Police FC']],B:[['Vilcon SC','Khoi United'],['SC Villa','Young Boys FC'],['Cool Snipers','Khoi United'],['Vilcon SC','SC Villa'],['Cool Snipers','Young Boys FC'],['Khoi United','SC Villa'],['Cool Snipers','SC Villa'],['Young Boys FC','Vilcon SC'],['Cool Snipers','Vilcon SC'],['Young Boys FC','Khoi United']]};
 const initial=['A','B'].flatMap(g=>fixtureNames[g].map((p,i)=>({id:g+'-'+(i+1),group_name:g,round_no:Math.floor(i/2)+1,home_team:p[0],away_team:p[1],home_score:null,away_score:null,status:'scheduled'})));
