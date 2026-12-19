@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 
+// Capture the recovery marker before Supabase Auth processes and cleans the URL hash.
+const initialRecoveryUrl = typeof window !== 'undefined' && (
+  new URLSearchParams(window.location.search).get('password-reset') === '1' ||
+  new URLSearchParams(window.location.hash.replace(/^#/, '')).get('type') === 'recovery'
+);
 const configuredSupabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 // Vercel currently has the REST endpoint suffix in its URL setting. The
 // Supabase JS client adds /rest/v1 itself, so remove that suffix if present.
@@ -34,7 +39,7 @@ function buildStandings(teams, matches, groupName) {
 }
 
 export default function App() {
-  const [page, setPage] = useState('Home');
+  const [page, setPage] = useState(initialRecoveryUrl ? 'Admin' : 'Home');
   const [group, setGroup] = useState('A');
   const [teams, setTeams] = useState([]);
   const [matches, setMatches] = useState([]);
@@ -44,7 +49,7 @@ export default function App() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadingAdmin, setLoadingAdmin] = useState(false);
-  const [recovery, setRecovery] = useState(false);
+  const [recovery, setRecovery] = useState(Boolean(initialRecoveryUrl));
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -89,8 +94,8 @@ export default function App() {
   useEffect(() => {
     if (!db) { setLoading(false); return; }
     let active = true;
-    const recoveryRequested = new URLSearchParams(window.location.search).get('password-reset') === '1';
-    const hashRecovery = window.location.hash.includes('type=recovery');
+    const recoveryRequested = Boolean(initialRecoveryUrl) || new URLSearchParams(window.location.search).get('password-reset') === '1';
+    const hashRecovery = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('type') === 'recovery';
     const { data: listener } = db.auth.onAuthStateChange((event, nextSession) => {
       if (!active) return;
       setSession(nextSession);
@@ -155,7 +160,7 @@ export default function App() {
     setError(''); setNotice('');
     if (!email) { setError('Enter your administrator email first.'); return; }
     if (!db) { setError('The database is not connected.'); return; }
-    const redirectTo = window.location.origin + '/?password-reset=1';
+    const redirectTo = 'https://kaabong-football-tournament.vercel.app/?password-reset=1';
     const { error: resetError } = await db.auth.resetPasswordForEmail(email, { redirectTo });
     if (resetError) setError('Reset email could not be sent: ' + resetError.message);
     else setNotice('Password reset email sent. Open the newest email on this device and follow its link.');
