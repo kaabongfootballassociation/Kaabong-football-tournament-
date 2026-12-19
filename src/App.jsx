@@ -1,7 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+const configuredSupabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+// Vercel currently has the REST endpoint suffix in its URL setting. The
+// Supabase JS client adds /rest/v1 itself, so remove that suffix if present.
+const supabaseUrl = configuredSupabaseUrl?.replace(/\\/rest\\/v1\\/?$/, '').replace(/\\/$/, '');
 const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 const db = supabaseUrl && supabaseKey
   ? createClient(supabaseUrl, supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } })
