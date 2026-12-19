@@ -94,7 +94,7 @@ export default function App() {
     const { data: listener } = db.auth.onAuthStateChange((event, nextSession) => {
       if (!active) return;
       setSession(nextSession);
-      if (event === 'PASSWORD_RECOVERY' || (hashRecovery && nextSession)) {
+      if (event === 'PASSWORD_RECOVERY' || ((hashRecovery || recoveryRequested) && nextSession)) {
         setRecovery(true);
         setPage('Admin');
         setError('');
