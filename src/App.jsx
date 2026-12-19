@@ -82,8 +82,7 @@ export default function App() {
         .select('id,group_name,round_number,home_team_id,away_team_id,home_score,away_score,status,scheduled_at,home:teams!matches_home_team_id_fkey(id,name),away:teams!matches_away_team_id_fkey(id,name)')
         .order('group_name').order('round_number'),
       db.from('players').select('id,name,team_id,team:teams(name)').order('name'),
-      db.from('goal_events').select('id,match_id,player_id,team_id,minute,player:players(name),team:teams(name)').order('minute'),
-      db.from('knockout_matches').select('*,home:teams!knockout_matches_home_team_id_fkey(id,name),away:teams!knockout_matches_away_team_id_fkey(id,name),winner:teams!knockout_matches_winner_team_id_fkey(id,name)').order('stage').order('match_number')
+      db.from('goal_events').select('id,match_id,player_id,team_id,minute,player:players(name),team:teams(name)').order('minute')
     ]);
     if (teamRes.error) setError('Could not load teams: ' + teamRes.error.message);
     else setTeams(teamRes.data || []);
@@ -97,7 +96,6 @@ export default function App() {
     if (playerRes.error) setError('Could not load players: ' + playerRes.error.message);
     else setPlayers((playerRes.data || []).map(p => ({ ...p, team_name: p.team?.name || 'Team' })));
     if (!goalRes.error) setGoals((goalRes.data || []).map(g => ({ ...g, player_name: g.player?.name || 'Player', team_name: g.team?.name || 'Team' })));
-    if (arguments.length === 0) { /* keep load results independent of optional admin data */ }
     const knockoutRes = await db.from('knockout_matches')
       .select('*,home:teams!knockout_matches_home_team_id_fkey(id,name),away:teams!knockout_matches_away_team_id_fkey(id,name),winner:teams!knockout_matches_winner_team_id_fkey(id,name)')
       .order('stage').order('match_number');
