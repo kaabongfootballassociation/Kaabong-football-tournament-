@@ -43,6 +43,8 @@ export default function App() {
   const [group, setGroup] = useState('A');
   const [teams, setTeams] = useState([]);
   const [matches, setMatches] = useState([]);
+  const [knockoutMatches, setKnockoutMatches] = useState([]);
+  const [knockoutSelected, setKnockoutSelected] = useState('');
   const [players, setPlayers] = useState([]);
   const [goals, setGoals] = useState([]);
   const [session, setSession] = useState(null);
@@ -64,6 +66,12 @@ export default function App() {
   const [goalMatch, setGoalMatch] = useState('');
   const [goalPlayer, setGoalPlayer] = useState('');
   const [goalMinute, setGoalMinute] = useState('');
+  const [knockoutHomeScore, setKnockoutHomeScore] = useState('');
+  const [knockoutAwayScore, setKnockoutAwayScore] = useState('');
+  const [extraHomeScore, setExtraHomeScore] = useState('');
+  const [extraAwayScore, setExtraAwayScore] = useState('');
+  const [penaltyHomeScore, setPenaltyHomeScore] = useState('');
+  const [penaltyAwayScore, setPenaltyAwayScore] = useState('');
 
   async function loadTournament() {
     if (!db) { setLoading(false); return; }
@@ -74,7 +82,8 @@ export default function App() {
         .select('id,group_name,round_number,home_team_id,away_team_id,home_score,away_score,status,scheduled_at,home:teams!matches_home_team_id_fkey(id,name),away:teams!matches_away_team_id_fkey(id,name)')
         .order('group_name').order('round_number'),
       db.from('players').select('id,name,team_id,team:teams(name)').order('name'),
-      db.from('goal_events').select('id,match_id,player_id,team_id,minute,player:players(name),team:teams(name)').order('minute')
+      db.from('goal_events').select('id,match_id,player_id,team_id,minute,player:players(name),team:teams(name)').order('minute'),
+      db.from('knockout_matches').select('*,home:teams!knockout_matches_home_team_id_fkey(id,name),away:teams!knockout_matches_away_team_id_fkey(id,name),winner:teams!knockout_matches_winner_team_id_fkey(id,name)').order('stage').order('match_number')
     ]);
     if (teamRes.error) setError('Could not load teams: ' + teamRes.error.message);
     else setTeams(teamRes.data || []);
@@ -88,6 +97,12 @@ export default function App() {
     if (playerRes.error) setError('Could not load players: ' + playerRes.error.message);
     else setPlayers((playerRes.data || []).map(p => ({ ...p, team_name: p.team?.name || 'Team' })));
     if (!goalRes.error) setGoals((goalRes.data || []).map(g => ({ ...g, player_name: g.player?.name || 'Player', team_name: g.team?.name || 'Team' })));
+    if (arguments.length === 0) { /* keep load results independent of optional admin data */ }
+    const knockoutRes = await db.from('knockout_matches')
+      .select('*,home:teams!knockout_matches_home_team_id_fkey(id,name),away:teams!knockout_matches_away_team_id_fkey(id,name),winner:teams!knockout_matches_winner_team_id_fkey(id,name)')
+      .order('stage').order('match_number');
+    if (knockoutRes.error) setError('Could not load knockout results: ' + knockoutRes.error.message);
+    else setKnockoutMatches(knockoutRes.data || []);
     setLoading(false);
   }
 
@@ -139,6 +154,64 @@ export default function App() {
   const completed = useMemo(() => matches.filter(m => m.status === 'completed'), [matches]);
   const allGroupMatchesCompleted = matches.length === 20 && matches.every(m => m.status === 'completed' && m.home_score !== null && m.away_score !== null);
   const selected = matches.find(m => m.id === selectedMatch);
+  const knockoutSchedule = useMemo(() => {
+    if (!allGroupMatchesCompleted) return [];
+    const teamByName = name => teams.find(t => t.name === name) || null;
+    const teamById = id => teams.find(t => t.id === id) || null;
+    const saved = (stage, number) => knockoutMatches.find(m => m.stage === stage && m.match_number === number) || null;
+    const winner = (stage, number) => {
+      const record = saved(stage, number);
+      return record?.status === 'completed' ? teamById(record.winner_team_id) : null;
+    };
+    const qfPairs = [
+      [standings.A[0], standings.B[3]],
+      [standings.B[1], standings.A[2]],
+      [standings.B[0], standings.A[3]],
+      [standings.A[1], standings.B[2]]
+    ];
+    const qfs = qfPairs.map((pair, i) => {
+      const home = pair[0] ? teamByName(pair[0].team) : null;
+      const away = pair[1] ? teamByName(pair[1].team) : null;
+      return { stage: 'quarter_final', match_number: i + 1, label: 'Quarter-final ' + (i + 1),
+        home_team_id: home?.id || null, away_team_id: away?.id || null,
+        home_name: home?.name || 'Group qualifier', away_name: away?.name || 'Group qualifier',
+        record: saved('quarter_final', i + 1) };
+    });
+    const semiPairs = [[winner('quarter_final', 1), winner('quarter_final', 2)],
+                       [winner('quarter_final', 3), winner('quarter_final', 4)]];
+    const sfs = semiPairs.map((pair, i) => ({
+      stage: 'semi_final', match_number: i + 1, label: 'Semi-final ' + (i + 1),
+      home_team_id: pair[0]?.id || null, away_team_id: pair[1]?.id || null,
+      home_name: pair[0]?.name || 'Winner QF' + (i === 0 ? '1' : '3'),
+      away_name: pair[1]?.name || 'Winner QF' + (i === 0 ? '2' : '4'),
+      record: saved('semi_final', i + 1)
+    }));
+    const finalists = [winner('semi_final', 1), winner('semi_final', 2)];
+    const final = [{ stage: 'final', match_number: 1, label: 'Final',
+      home_team_id: finalists[0]?.id || null, away_team_id: finalists[1]?.id || null,
+      home_name: finalists[0]?.name || 'Winner SF1', away_name: finalists[1]?.name || 'Winner SF2',
+      record: saved('final', 1) }];
+    return [...qfs, ...sfs, ...final].map(item => ({
+      ...item,
+      record: item.record,
+      home_name: item.record?.home?.name || item.home_name,
+      away_name: item.record?.away?.name || item.away_name
+    }));
+  }, [allGroupMatchesCompleted, standings, teams, knockoutMatches]);
+  const availableKnockout = knockoutSchedule.filter(m => m.home_team_id && m.away_team_id);
+  const selectedKnockoutMatch = availableKnockout.find(m => knockoutSelected === m.stage + ':' + m.match_number) || null;
+  const selectedKnockoutRecord = selectedKnockoutMatch?.record || null;
+
+  useEffect(() => {
+    const record = selectedKnockoutRecord;
+    setKnockoutHomeScore(record?.home_score == null ? '' : String(record.home_score));
+    setKnockoutAwayScore(record?.away_score == null ? '' : String(record.away_score));
+    setExtraHomeScore(record?.extra_time_home_score == null ? '' : String(record.extra_time_home_score));
+    setExtraAwayScore(record?.extra_time_away_score == null ? '' : String(record.extra_time_away_score));
+    setPenaltyHomeScore(record?.penalties_home_score == null ? '' : String(record.penalties_home_score));
+    setPenaltyAwayScore(record?.penalties_away_score == null ? '' : String(record.penalties_away_score));
+  }, [knockoutSelected, knockoutMatches]);
+
   const scorers = useMemo(() => {
     const totals = {};
     goals.forEach(g => {
@@ -231,6 +304,67 @@ export default function App() {
     setBusy(false);
   }
 
+  async function saveKnockout(e) {
+    e.preventDefault(); setError(''); setNotice('');
+    const fixture = selectedKnockoutMatch;
+    if (!fixture || knockoutHomeScore === '' || knockoutAwayScore === '') {
+      setError('Choose an available knockout match and enter both full-time scores.'); return;
+    }
+    const values = [knockoutHomeScore, knockoutAwayScore, extraHomeScore, extraAwayScore, penaltyHomeScore, penaltyAwayScore];
+    if (values.some(v => v !== '' && (!Number.isInteger(Number(v)) || Number(v) < 0))) {
+      setError('All scores must be whole numbers of zero or more.'); return;
+    }
+    const home = Number(knockoutHomeScore), away = Number(knockoutAwayScore);
+    let winnerId = home > away ? fixture.home_team_id : fixture.away_team_id;
+    let etHome = null, etAway = null, penHome = null, penAway = null;
+    if (home === away) {
+      if (extraHomeScore === '' || extraAwayScore === '') {
+        setError('The match is tied after normal time. Enter both extra-time scores.'); return;
+      }
+      etHome = Number(extraHomeScore); etAway = Number(extraAwayScore);
+      const homeTotal = home + etHome, awayTotal = away + etAway;
+      if (homeTotal > awayTotal) winnerId = fixture.home_team_id;
+      else if (awayTotal > homeTotal) winnerId = fixture.away_team_id;
+      else {
+        if (penaltyHomeScore === '' || penaltyAwayScore === '') {
+          setError('The match is still tied after extra time. Enter both penalty scores.'); return;
+        }
+        penHome = Number(penaltyHomeScore); penAway = Number(penaltyAwayScore);
+        if (penHome === penAway) { setError('A penalty shootout cannot finish level. Enter the decisive penalty scores.'); return; }
+        winnerId = penHome > penAway ? fixture.home_team_id : fixture.away_team_id;
+      }
+    } else if (extraHomeScore !== '' || extraAwayScore !== '' || penaltyHomeScore !== '' || penaltyAwayScore !== '') {
+      setError('Extra time and penalties are only entered when normal time ends in a draw.'); return;
+    }
+    const hasLaterResult = fixture.stage === 'quarter_final'
+      ? knockoutMatches.some(m => ['semi_final','final'].includes(m.stage) && m.status === 'completed')
+      : fixture.stage === 'semi_final'
+        ? knockoutMatches.some(m => m.stage === 'final' && m.status === 'completed')
+        : false;
+    if (hasLaterResult) {
+      setError('A later knockout round already has a published result. Please resolve that later-round record before changing this match, to protect the bracket.'); return;
+    }
+    setBusy(true);
+    const patch = {
+      stage: fixture.stage, match_number: fixture.match_number,
+      home_team_id: fixture.home_team_id, away_team_id: fixture.away_team_id,
+      home_score: home, away_score: away,
+      extra_time_home_score: etHome, extra_time_away_score: etAway,
+      penalties_home_score: penHome, penalties_away_score: penAway,
+      winner_team_id: winnerId, status: 'completed'
+    };
+    const { data, error: saveError } = await db.from('knockout_matches')
+      .upsert(patch, { onConflict: 'stage,match_number' })
+      .select('*,home:teams!knockout_matches_home_team_id_fkey(id,name),away:teams!knockout_matches_away_team_id_fkey(id,name),winner:teams!knockout_matches_winner_team_id_fkey(id,name)')
+      .single();
+    if (saveError) setError('Knockout result was not saved: ' + saveError.message);
+    else {
+      setKnockoutMatches(old => [...old.filter(m => !(m.stage === data.stage && m.match_number === data.match_number)), data]);
+      setNotice('Knockout result published. ' + data.winner?.name + ' advances to the next round.');
+    }
+    setBusy(false);
+  }
+
   const tabs = ['Home', 'Fixtures', 'Results', 'Standings', 'Knockout', 'Top Scorers', 'About'];
   return <div>
     <header className="hero">
@@ -253,7 +387,16 @@ export default function App() {
       {page === 'Fixtures' && <Section title="Tournament fixtures"><p className="muted">Five rounds in each group. Kick-off dates and times will appear when confirmed.</p><Switch value={group} set={setGroup}/>{matches.filter(m => m.group_name === group).map(m => <Fixture m={m} key={m.id}/>)}</Section>}
       {page === 'Results' && <Section title="Completed results">{completed.length ? completed.map(m => <Match m={m} key={m.id}/>) : <Empty text="No confirmed results yet. Results appear after an administrator publishes them."/>}</Section>}
       {page === 'Standings' && <Section title="Group standings"><p className="muted">Win 3 points, draw 1, loss 0. Ranking is by points, goal difference, then goals scored.</p><div className="columns"><Table title="GROUP A" rows={standings.A}/><Table title="GROUP B" rows={standings.B}/></div><p className="muted">The top four teams in each group qualify for the quarter-finals.</p></Section>}
-      {page === 'Knockout' && <Section title="Road to the final"><p className="muted">The top four teams from each group qualify for the quarter-finals. Official pairings will be confirmed after all 20 group matches are completed.</p><div className="columns"><Bracket title="QUARTER-FINALS" rows={allGroupMatchesCompleted ? [standings.A[0].team + ' vs ' + standings.B[3].team, standings.B[1].team + ' vs ' + standings.A[2].team, standings.B[0].team + ' vs ' + standings.A[3].team, standings.A[1].team + ' vs ' + standings.B[2].team] : ['Group A 1st vs Group B 4th','Group B 2nd vs Group A 3rd','Group B 1st vs Group A 4th','Group A 2nd vs Group B 3rd']}/><Bracket title="SEMI-FINALS" rows={['Winner QF1 vs Winner QF2','Winner QF3 vs Winner QF4']}/><Bracket title="FINAL" rows={['Winner SF1 vs Winner SF2']}/></div></Section>}
+      {page === 'Knockout' && <Section title="Road to the final">
+        <p className="muted">Top four from each group qualify. A tied knockout match goes to extra time, then penalties if still level.</p>
+        {!allGroupMatchesCompleted
+          ? <Empty text="Quarter-final pairings will be filled automatically after all 20 group matches are completed."/>
+          : <div className="columns">
+              <KnockoutRound title="QUARTER-FINALS" rows={knockoutSchedule.filter(m => m.stage === 'quarter_final')}/>
+              <KnockoutRound title="SEMI-FINALS" rows={knockoutSchedule.filter(m => m.stage === 'semi_final')}/>
+              <KnockoutRound title="FINAL" rows={knockoutSchedule.filter(m => m.stage === 'final')}/>
+            </div>}
+      </Section>}
       {page === 'Top Scorers' && <Section title="Top scorers">{scorers.length ? <div className="tablebox"><div className="scroll"><table><thead><tr><th>#</th><th>Player</th><th>Team</th><th>Goals</th></tr></thead><tbody>{scorers.map((p,i) => <tr key={p.player_id}><td>{i+1}</td><td><b>{p.name}</b></td><td>{p.team}</td><td><b>{p.goals}</b></td></tr>)}</tbody></table></div></div> : <Empty text="The top-scorers table will appear after players are registered and goals are recorded by the administrator."/>}</Section>}
       {page === 'About' && <Section title="About the tournament"><div className="about"><p><b>Organiser:</b> Kaabong District Football Association</p><p><b>Format:</b> 10 teams split into two groups of five.</p><p><b>Group stage:</b> Single round-robin; each team plays four matches.</p><p><b>Qualification:</b> Top four teams from each group advance to the quarter-finals.</p><p><b>Points:</b> Win 3, draw 1, loss 0.</p><p><b>Results:</b> Published after administrator confirmation.</p></div></Section>}
       {page === 'Admin' && <Section title="Administrator dashboard">
@@ -264,6 +407,38 @@ export default function App() {
         : <div className="admin">
           <div className="adminhead"><div><h3>Manage tournament</h3><p className="muted">Changes are saved to the live tournament database.</p></div><button className="secondary" onClick={signOut}>Sign out</button></div>
           <form onSubmit={saveScore}><h3>Publish a match result</h3><label>Choose match<select value={selectedMatch} onChange={e => setSelectedMatch(e.target.value)} required><option value="">Select fixture</option>{matches.map(m => <option key={m.id} value={m.id}>{m.group_name} · Round {m.round_no} · {m.home_team} vs {m.away_team}</option>)}</select></label>{selected && <div className="score"><label>{selected.home_team}<input type="number" min="0" value={homeScore} onChange={e => setHomeScore(e.target.value)} required/></label><b>–</b><label>{selected.away_team}<input type="number" min="0" value={awayScore} onChange={e => setAwayScore(e.target.value)} required/></label></div>}<button className="primary" disabled={!selected || busy}>{busy ? 'Saving…' : 'Confirm and publish result'}</button></form>
+          <form onSubmit={saveKnockout}>
+            <h3>Publish a knockout result</h3>
+            {!allGroupMatchesCompleted
+              ? <p className="muted">Knockout match management unlocks after all 20 group-stage results are published.</p>
+              : <>
+                  <label>Choose knockout match
+                    <select value={knockoutSelected} onChange={e => setKnockoutSelected(e.target.value)} required>
+                      <option value="">Select knockout match</option>
+                      {availableKnockout.map(m => <option key={m.stage + ':' + m.match_number} value={m.stage + ':' + m.match_number}>{m.label} · {m.home_name} vs {m.away_name}</option>)}
+                    </select>
+                  </label>
+                  {selectedKnockoutMatch && <>
+                    <div className="score">
+                      <label>{selectedKnockoutMatch.home_name} · Full time<input type="number" min="0" step="1" value={knockoutHomeScore} onChange={e => setKnockoutHomeScore(e.target.value)} required/></label>
+                      <b>–</b>
+                      <label>{selectedKnockoutMatch.away_name} · Full time<input type="number" min="0" step="1" value={knockoutAwayScore} onChange={e => setKnockoutAwayScore(e.target.value)} required/></label>
+                    </div>
+                    <p className="muted">If full-time scores are level, enter extra-time goals. If still level, enter the penalty shootout score.</p>
+                    <div className="score">
+                      <label>Extra time · {selectedKnockoutMatch.home_name}<input type="number" min="0" step="1" value={extraHomeScore} onChange={e => setExtraHomeScore(e.target.value)}/></label>
+                      <b>–</b>
+                      <label>Extra time · {selectedKnockoutMatch.away_name}<input type="number" min="0" step="1" value={extraAwayScore} onChange={e => setExtraAwayScore(e.target.value)}/></label>
+                    </div>
+                    <div className="score">
+                      <label>Penalties · {selectedKnockoutMatch.home_name}<input type="number" min="0" step="1" value={penaltyHomeScore} onChange={e => setPenaltyHomeScore(e.target.value)}/></label>
+                      <b>–</b>
+                      <label>Penalties · {selectedKnockoutMatch.away_name}<input type="number" min="0" step="1" value={penaltyAwayScore} onChange={e => setPenaltyAwayScore(e.target.value)}/></label>
+                    </div>
+                  </>}
+                  <button className="primary" disabled={!selectedKnockoutMatch || busy}>{busy ? 'Saving…' : selectedKnockoutRecord ? 'Update knockout result' : 'Confirm and publish knockout result'}</button>
+                </>}
+          </form>
           <form onSubmit={addPlayer}><h3>Register a player</h3><label>Player full name<input value={playerName} onChange={e => setPlayerName(e.target.value)} required/></label><label>Team<select value={playerTeam} onChange={e => setPlayerTeam(e.target.value)} required><option value="">Select team</option>{teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label><button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Register player'}</button><small>{players.length} player(s) registered.</small></form>
           <form onSubmit={addGoal}><h3>Record a goal</h3><label>Completed match<select value={goalMatch} onChange={e => setGoalMatch(e.target.value)} required><option value="">Select completed match</option>{completed.map(m => <option key={m.id} value={m.id}>{m.home_team} {m.home_score}–{m.away_score} {m.away_team}</option>)}</select></label><label>Goalscorer<select value={goalPlayer} onChange={e => setGoalPlayer(e.target.value)} required><option value="">Select player</option>{players.filter(p => { const m = matches.find(x => x.id === goalMatch); return !m || p.team_id === m.home_team_id || p.team_id === m.away_team_id; }).map(p => <option key={p.id} value={p.id}>{p.name} · {p.team_name}</option>)}</select></label><label>Minute (optional)<input type="number" min="1" max="130" value={goalMinute} onChange={e => setGoalMinute(e.target.value)}/></label><button className="primary" disabled={busy || !goalMatch}>{busy ? 'Saving…' : 'Record goal'}</button></form>
         </div>}
@@ -282,3 +457,18 @@ function Table({ title, rows }) { return <div className="tablebox"><h3>{title}</
 function Match({ m }) { return <div className="match"><div className="meta">GROUP {m.group_name} · ROUND {m.round_no}<b>FULL TIME</b></div><div className="scoreline"><b>{m.home_team}</b><strong>{m.home_score} – {m.away_score}</strong><b>{m.away_team}</b></div></div>; }
 function Fixture({ m }) { return <div className="match"><div className="meta">GROUP {m.group_name} · ROUND {m.round_no}<b>{m.status === 'completed' ? 'COMPLETED' : 'UPCOMING'}</b></div><div className="scoreline"><b>{m.home_team}</b><strong>{m.status === 'completed' ? m.home_score + ' – ' + m.away_score : 'vs'}</strong><b>{m.away_team}</b></div></div>; }
 function Bracket({ title, rows }) { return <div className="bracket"><h3>{title}</h3>{rows.map((x,i) => <p key={i}>{x}<small>Pairing updates as standings are confirmed.</small></p>)}</div>; }
+function KnockoutRound({ title, rows }) {
+  return <div className="bracket">
+    <h3>{title}</h3>
+    {rows.map(m => <div className="knockout-card" key={m.stage + ':' + m.match_number}>
+      <p><b>{m.home_name} vs {m.away_name}</b>
+        <small>{m.record?.status === 'completed'
+          ? 'Full time ' + m.record.home_score + '–' + m.record.away_score +
+            (m.record.extra_time_home_score != null ? ' · Extra time ' + m.record.extra_time_home_score + '–' + m.record.extra_time_away_score : '') +
+            (m.record.penalties_home_score != null ? ' · Penalties ' + m.record.penalties_home_score + '–' + m.record.penalties_away_score : '') +
+            ' · Winner: ' + (m.record.winner?.name || 'Confirmed')
+          : 'Awaiting match and result'}</small>
+      </p>
+    </div>)}
+  </div>;
+}
