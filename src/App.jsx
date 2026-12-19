@@ -260,6 +260,9 @@ export default function App() {
 
   async function saveScore(e) {
     e.preventDefault(); setError(''); setNotice('');
+    if (knockoutMatches.some(m => m.status === 'completed')) {
+      setError('Group-stage results are locked after a knockout result has been published, to protect the confirmed bracket.'); return;
+    }
     if (!selected || homeScore === '' || awayScore === '') return;
     setBusy(true);
     const patch = { home_score: Number(homeScore), away_score: Number(awayScore), status: 'completed' };
