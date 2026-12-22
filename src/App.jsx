@@ -400,9 +400,9 @@ export default function App() {
       </>}
       {page === 'Fixtures' && <Section title="Tournament fixtures"><p className="muted">Five rounds in each group. Kick-off dates and times will appear when confirmed.</p><Switch value={group} set={setGroup}/>{matches.filter(m => m.group_name === group).map(m => <Fixture m={m} key={m.id}/>)}</Section>}
       {page === 'Results' && <Section title="Completed results">{completed.length ? completed.map(m => <Match m={m} key={m.id}/>) : <Empty text="No confirmed results yet. Results appear after an administrator publishes them."/>}</Section>}
-      {page === 'Standings' && <Section title="Group standings"><p className="muted">Win 3 points, draw 1, loss 0. Ranking is by points, goal difference, then goals scored.</p><div className="columns"><Table title="GROUP A" rows={standings.A}/><Table title="GROUP B" rows={standings.B}/></div><p className="muted">The top four teams in each group qualify for the quarter-finals.</p></Section>}
+      {page === 'Standings' && <Section title="Group standings"><p className="muted">Win 3 points, draw 1, loss 0. Ranking is by points, goal difference, then goals scored.</p><div className="columns"><Table title="GROUP A" rows={standings.A}/><Table title="GROUP B" rows={standings.B}/></div><p className="muted">The administrator confirms the eight quarter-finalists after reviewing the final group standings. Disqualified teams are not eligible.</p></Section>}
       {page === 'Knockout' && <Section title="Road to the final">
-        <p className="muted">Top four from each group qualify. A tied knockout match goes to extra time, then penalties if still level.</p>
+        <p className="muted">The administrator selects and publishes every knockout pairing. A tied knockout match goes to extra time, then penalties if still level.</p>
         <div className="columns">
               <KnockoutRound title="QUARTER-FINALS" rows={knockoutSchedule.filter(m => m.stage === 'quarter_final')}/>
               <KnockoutRound title="SEMI-FINALS" rows={knockoutSchedule.filter(m => m.stage === 'semi_final')}/>
@@ -436,9 +436,9 @@ export default function App() {
                     </div>
                     <button type="button" className="secondary" onClick={saveKnockoutPairing} disabled={busy || !knockoutHomeTeam || !knockoutAwayTeam}>Save / publish pairing</button>
                     <div className="score">
-                      <label>{selectedKnockoutMatch.home_name} · Full time<input type="number" min="0" step="1" value={knockoutHomeScore} onChange={e => setKnockoutHomeScore(e.target.value)} required/></label>
+                      <label>{teams.find(t => t.id === knockoutHomeTeam)?.name || selectedKnockoutMatch.home_name} · Full time<input type="number" min="0" step="1" value={knockoutHomeScore} onChange={e => setKnockoutHomeScore(e.target.value)} required/></label>
                       <b>–</b>
-                      <label>{selectedKnockoutMatch.away_name} · Full time<input type="number" min="0" step="1" value={knockoutAwayScore} onChange={e => setKnockoutAwayScore(e.target.value)} required/></label>
+                      <label>{teams.find(t => t.id === knockoutAwayTeam)?.name || selectedKnockoutMatch.away_name} · Full time<input type="number" min="0" step="1" value={knockoutAwayScore} onChange={e => setKnockoutAwayScore(e.target.value)} required/></label>
                     </div>
                     <p className="muted">If full-time scores are level, enter extra-time goals. If still level, enter the penalty shootout score.</p>
                     <div className="score">
