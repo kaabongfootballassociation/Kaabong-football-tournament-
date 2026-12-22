@@ -201,7 +201,8 @@ export default function App() {
   async function signIn(e) {
     e.preventDefault(); setError(''); setBusy(true);
     if (!db) { setError('The website database is not connected.'); setBusy(false); return; }
-    const { error: authError } = await db.auth.signInWithPassword({ email, password });
+    const cleanEmail = email.trim().toLowerCase();
+    const { error: authError } = await db.auth.signInWithPassword({ email: cleanEmail, password });
     if (authError) setError(authError.message);
     setBusy(false);
   }
@@ -223,10 +224,20 @@ export default function App() {
     setBusy(true);
     const { error: updateError } = await db.auth.updateUser({ password: newPassword });
     if (updateError) { setError(updateError.message); setBusy(false); return; }
-    await db.auth.signOut();
-    setSession(null); setIsAdmin(false); setRecovery(false); setNewPassword('');
+    // Keep the verified recovery session alive: signing out here forced users
+    // straight back through password entry and caused repeated login failures.
+    const { data: currentSession } = await db.auth.getSession();
+    if (!currentSession?.session) {
+      setError('Your password was updated, but the secure session ended. Please open the newest recovery email link again.');
+      setBusy(false);
+      return;
+    }
+    setSession(currentSession.session);
+    setRecovery(false);
+    setPage('Admin');
+    setNewPassword('');
     window.history.replaceState({}, document.title, window.location.pathname);
-    setNotice('Password updated successfully. Sign in with your new password.');
+    setNotice('Password updated successfully. You are now signed in to the administrator dashboard.');
     setBusy(false);
   }
 
