@@ -1,31 +1,42 @@
-# KAABONG FOOTBALL TOURNAMENT — website starter
-Organiser: Kaabong District Football Association. Blue-and-white branding.
+# KAABONG FOOTBALL TOURNAMENT — Kaabong District Football Association
 
-## Included
-Responsive public pages; 10 teams and 20 group fixtures; completed results; calculated group standings; knockout pairing outline; private administrator login and score entry; Supabase schema with public read and admin-only write policies.
+Official tournament website for the 10-team competition.
 
-## Run locally
+## Website features
+- Public home page, fixtures, completed results, group standings and knockout bracket.
+- Administrator sign-in with Supabase Auth.
+- Administrator score publishing.
+- Player registration and goal recording.
+- Automatically calculated group tables and top-scorers leaderboard.
+- Responsive mobile layout.
+
+## Existing live project — important
+The current production Supabase project already contains the tournament's 10 teams, 20 fixtures and administrator profile. **Do not run \`schema.sql\` against that existing project.** The file is for a fresh Supabase project only. Running setup SQL on the live project is unnecessary and could change access policies.
+
+## Local development
 1. Install Node.js LTS.
-2. Extract this folder and run `npm install`.
-3. Copy `.env.example` to `.env`; fill in your Supabase project URL and publishable/anon key.
-4. Run `npm run dev` and open the local URL shown.
-Without Supabase settings, this is a preview. Scores entered in preview mode are temporary.
+2. Run \`npm install\`.
+3. Create \`.env\` with:
+   \`VITE_SUPABASE_URL=your-project-url\`
+   \`VITE_SUPABASE_ANON_KEY=your-publishable-or-anon-key\`
+4. Run \`npm run dev\`.
 
-## Connect Supabase
-1. Create a Supabase project and run `supabase/schema.sql` in its SQL Editor.
-2. In Authentication, create the one administrator user. Disable public sign-ups.
-3. Copy that user's UUID from Authentication > Users and run:
-   `insert into public.profiles(id,role) values('YOUR_AUTH_USER_UUID','admin');`
-4. Add the project URL and publishable/anon key to `.env`, then restart.
-5. Test the site while logged out: visitors should be able to read, not write.
+Never put a Supabase service-role or secret key in frontend code.
 
-Never put the Supabase service_role key in frontend code or share it in chat. Row Level Security enforces write permissions.
+## Fresh Supabase setup
+For a completely new project only:
+1. Run \`schema.sql\` in the Supabase SQL Editor.
+2. Create the administrator in Supabase Authentication.
+3. Copy that user's UUID and insert the profile:
+   \`insert into public.profiles(id, role) values ('AUTH_USER_UUID', 'admin');\`
+4. Add the project's URL and publishable/anon key to the Vercel environment variables.
+5. Add the deployed website URL to Supabase Auth's allowed redirect URLs. For password recovery, allow the deployed origin with the \`/?password-reset=1\` path (or a matching wildcard).
 
-## Publish on a free address initially
-Push the project to GitHub, import it into Vercel, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, then deploy. Vercel provides a `*.vercel.app` address. Check current plan terms for eligibility.
+## Deployment
+The GitHub repository is connected to Vercel. Set \`VITE_SUPABASE_URL\` and \`VITE_SUPABASE_ANON_KEY\` in the Vercel project environment variables, then deploy. Test the Vercel preview before merging changes into \`main\`.
 
-## Still needed
-Official tie-break rules; player names, teams and shirt numbers; tournament dates and venue; optional logo; administrator account and access test.
-
-## Current status
-This is a starter project, not a deployed or connected live website. Top Scorers is a placeholder until player and goal-event entry is added.
+## Still to be supplied by the association
+- Official tournament dates, venue and kick-off times.
+- Player names, shirt numbers and teams.
+- Confirmed tie-break rules.
+- Official association logo, if available.
