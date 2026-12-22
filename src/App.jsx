@@ -16,6 +16,7 @@ const db = supabaseUrl && supabaseKey
   : null;
 
 const emptyGroups = { A: [], B: [] };
+const disqualifiedTeams = new Set(['Islam FC', 'Khoi United']);
 
 function buildStandings(teams, matches, groupName) {
   const rows = Object.fromEntries(teams.filter(t => t.group_name === groupName).map(t => [t.name, {
@@ -34,7 +35,7 @@ function buildStandings(teams, matches, groupName) {
     else if (hs < as) { away.W++; away.PTS += 3; home.L++; }
     else { home.D++; away.D++; home.PTS++; away.PTS++; }
   });
-  return Object.values(rows).map(r => ({ ...r, GD: r.GF - r.GA }))
+  return Object.values(rows).map(r => ({ ...r, GD: r.GF - r.GA, disqualified: disqualifiedTeams.has(r.team) }))
     .sort((a, b) => b.PTS - a.PTS || b.GD - a.GD || b.GF - a.GF || a.team.localeCompare(b.team));
 }
 
@@ -45,6 +46,8 @@ export default function App() {
   const [matches, setMatches] = useState([]);
   const [knockoutMatches, setKnockoutMatches] = useState([]);
   const [knockoutSelected, setKnockoutSelected] = useState('');
+  const [knockoutHomeTeam, setKnockoutHomeTeam] = useState('');
+  const [knockoutAwayTeam, setKnockoutAwayTeam] = useState('');
   const [players, setPlayers] = useState([]);
   const [goals, setGoals] = useState([]);
   const [session, setSession] = useState(null);
@@ -150,53 +153,26 @@ export default function App() {
     B: buildStandings(teams, matches, 'B')
   }), [teams, matches]);
   const completed = useMemo(() => matches.filter(m => m.status === 'completed'), [matches]);
-  const allGroupMatchesCompleted = matches.length === 20 && matches.every(m => m.status === 'completed' && m.home_score !== null && m.away_score !== null);
+
   const selected = matches.find(m => m.id === selectedMatch);
   const knockoutSchedule = useMemo(() => {
-    if (!allGroupMatchesCompleted) return [];
-    const teamByName = name => teams.find(t => t.name === name) || null;
-    const teamById = id => teams.find(t => t.id === id) || null;
-    const saved = (stage, number) => knockoutMatches.find(m => m.stage === stage && m.match_number === number) || null;
-    const winner = (stage, number) => {
-      const record = saved(stage, number);
-      return record?.status === 'completed' ? teamById(record.winner_team_id) : null;
-    };
-    const qfPairs = [
-      [standings.A[0], standings.B[3]],
-      [standings.B[1], standings.A[2]],
-      [standings.B[0], standings.A[3]],
-      [standings.A[1], standings.B[2]]
+    const stages = [
+      ...Array.from({ length: 4 }, (_, i) => ({ stage: 'quarter_final', match_number: i + 1, label: 'Quarter-final ' + (i + 1) })),
+      ...Array.from({ length: 2 }, (_, i) => ({ stage: 'semi_final', match_number: i + 1, label: 'Semi-final ' + (i + 1) })),
+      { stage: 'final', match_number: 1, label: 'Final' }
     ];
-    const qfs = qfPairs.map((pair, i) => {
-      const home = pair[0] ? teamByName(pair[0].team) : null;
-      const away = pair[1] ? teamByName(pair[1].team) : null;
-      return { stage: 'quarter_final', match_number: i + 1, label: 'Quarter-final ' + (i + 1),
-        home_team_id: home?.id || null, away_team_id: away?.id || null,
-        home_name: home?.name || 'Group qualifier', away_name: away?.name || 'Group qualifier',
-        record: saved('quarter_final', i + 1) };
+    return stages.map(slot => {
+      const record = knockoutMatches.find(m => m.stage === slot.stage && m.match_number === slot.match_number) || null;
+      return {
+        ...slot, record,
+        home_team_id: record?.home_team_id || null,
+        away_team_id: record?.away_team_id || null,
+        home_name: record?.home?.name || 'Select home team',
+        away_name: record?.away?.name || 'Select away team'
+      };
     });
-    const semiPairs = [[winner('quarter_final', 1), winner('quarter_final', 2)],
-                       [winner('quarter_final', 3), winner('quarter_final', 4)]];
-    const sfs = semiPairs.map((pair, i) => ({
-      stage: 'semi_final', match_number: i + 1, label: 'Semi-final ' + (i + 1),
-      home_team_id: pair[0]?.id || null, away_team_id: pair[1]?.id || null,
-      home_name: pair[0]?.name || 'Winner QF' + (i === 0 ? '1' : '3'),
-      away_name: pair[1]?.name || 'Winner QF' + (i === 0 ? '2' : '4'),
-      record: saved('semi_final', i + 1)
-    }));
-    const finalists = [winner('semi_final', 1), winner('semi_final', 2)];
-    const final = [{ stage: 'final', match_number: 1, label: 'Final',
-      home_team_id: finalists[0]?.id || null, away_team_id: finalists[1]?.id || null,
-      home_name: finalists[0]?.name || 'Winner SF1', away_name: finalists[1]?.name || 'Winner SF2',
-      record: saved('final', 1) }];
-    return [...qfs, ...sfs, ...final].map(item => ({
-      ...item,
-      record: item.record,
-      home_name: item.record?.home?.name || item.home_name,
-      away_name: item.record?.away?.name || item.away_name
-    }));
-  }, [allGroupMatchesCompleted, standings, teams, knockoutMatches]);
-  const availableKnockout = knockoutSchedule.filter(m => m.home_team_id && m.away_team_id);
+  }, [knockoutMatches]);
+  const availableKnockout = knockoutSchedule;
   const selectedKnockoutMatch = availableKnockout.find(m => knockoutSelected === m.stage + ':' + m.match_number) || null;
   const selectedKnockoutRecord = selectedKnockoutMatch?.record || null;
 
